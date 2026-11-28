@@ -1,14 +1,22 @@
 from functools import lru_cache
 from typing import List
-
+from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=Path(__file__).resolve().parents[3] / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
-    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/placement_portal"
-    database_url_sync: str = "postgresql://postgres:postgres@localhost:5432/placement_portal"
+    database_url: str = (
+        "postgresql+asyncpg://postgres:postgres@localhost:5432/placement_portal"
+    )
+    database_url_sync: str = (
+        "postgresql://postgres:postgres@localhost:5432/placement_portal"
+    )
     secret_key: str = "dev-secret-change-in-production"
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
@@ -37,7 +45,7 @@ class Settings(BaseSettings):
     geofence_enabled: bool = True
     campus_latitude: float = 22.6884251
     campus_longitude: float = 75.876705
-    campus_radius_m: int = 500
+    campus_radius_m: int = 1500
     campus_pass_minutes: int = 15
 
     @property
