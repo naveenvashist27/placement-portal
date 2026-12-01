@@ -1,8 +1,9 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
 from app.core.geofence import create_pass, is_on_campus
+from app.core.rate_limit import rate_limit
 
 router = APIRouter(prefix="/api/campus", tags=["campus"])
 
@@ -19,7 +20,7 @@ async def status():
     return {"enabled": s.geofence_enabled, "radius_m": s.campus_radius_m}
 
 
-@router.post("/check")
+@router.post("/check", dependencies=[Depends(rate_limit("campus", limit=30, window_s=300))])
 async def check(body: LocationIn):
     s = get_settings()
     if not s.geofence_enabled:

@@ -10,6 +10,7 @@ os.environ["DATABASE_URL"] = f"postgresql+asyncpg://postgres:postgres@localhost:
 os.environ["DATABASE_URL_SYNC"] = f"postgresql://postgres:postgres@localhost:5432/{TEST_DB}"
 os.environ["GEOFENCE_ENABLED"] = "false"  # individual tests turn it on when they need it
 os.environ["USE_LOCAL_STORAGE"] = "true"
+os.environ["RATE_LIMIT_ENABLED"] = "false"  # test_rate_limit.py turns it on when it needs it
 
 import psycopg2  # noqa: E402
 import pytest  # noqa: E402
