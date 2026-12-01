@@ -17,6 +17,8 @@ export default function CompanyDetailPage() {
   const canManage = user?.role === 'PCELL_MEMBER' || user?.role === 'TPO'
   const [yearDraft, setYearDraft] = useState({ visit_year: '', notes: '' })
   const [roleDraft, setRoleDraft] = useState({ title: '', eligibility: '', selection_info: '' })
+  const [editingCompany, setEditingCompany] = useState(false)
+  const [companyDraft, setCompanyDraft] = useState({ name: '', industry: '', website: '', hr_contact: '', description: '' })
 
   const loadCompany = (selectId) =>
     api.get(`/api/companies/${id}/detail`).then((r) => {
@@ -67,6 +69,35 @@ export default function CompanyDetailPage() {
     }
   }
 
+  const startEditCompany = () => {
+    setCompanyDraft({
+      name: company.name || '',
+      industry: company.industry || '',
+      website: company.website || '',
+      hr_contact: company.hr_contact || '',
+      description: company.description || '',
+    })
+    setEditingCompany(true)
+  }
+
+  const saveCompany = async (e) => {
+    e.preventDefault()
+    try {
+      await api.put(`/api/companies/${id}`, {
+        name: companyDraft.name,
+        industry: companyDraft.industry || null,
+        website: companyDraft.website || null,
+        hr_contact: companyDraft.hr_contact || null,
+        description: companyDraft.description || null,
+      })
+      setEditingCompany(false)
+      push('Company details updated', 'success')
+      loadCompany()
+    } catch (err) {
+      push(errMsg(err, 'Could not update company'), 'error')
+    }
+  }
+
   if (!company) return <p className="text-slate-500">Loading company...</p>
 
   const selectedYear = company.years?.find((y) => y.id === yearId)
@@ -74,13 +105,51 @@ export default function CompanyDetailPage() {
   return (
     <div className="space-y-6">
       <div className="hover-grow-soft bg-white rounded-xl border p-6">
-        <h2 className="text-2xl font-semibold">{company.name}</h2>
-        <p className="text-slate-500">{company.industry}</p>
-        <p className="mt-3 text-slate-700">{company.description}</p>
-        {company.website && (
-          <a href={company.website} className="text-indigo-600 text-sm mt-2 inline-block" target="_blank" rel="noreferrer">
-            Website
-          </a>
+        {!editingCompany ? (
+          <>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-2xl font-semibold">{company.name}</h2>
+                <p className="text-slate-500">{company.industry || 'Industry not specified'}</p>
+              </div>
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={startEditCompany}
+                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50"
+                >
+                  Edit company
+                </button>
+              )}
+            </div>
+            <p className="mt-3 text-slate-700">{company.description}</p>
+            <div className="mt-3 flex flex-wrap gap-4 text-sm">
+              {company.website && (
+                <a href={company.website} className="text-indigo-600 hover:underline" target="_blank" rel="noreferrer">
+                  Website ↗
+                </a>
+              )}
+              {company.hr_contact && (
+                <span className="text-slate-600">
+                  <span className="font-medium text-slate-800">HR Contact:</span> {company.hr_contact}
+                </span>
+              )}
+            </div>
+          </>
+        ) : (
+          <form onSubmit={saveCompany} className="space-y-3">
+            <div className="grid sm:grid-cols-2 gap-3">
+              <input className={inputCls} placeholder="Company name" value={companyDraft.name} onChange={(e) => setCompanyDraft({ ...companyDraft, name: e.target.value })} required />
+              <input className={inputCls} placeholder="Industry" value={companyDraft.industry} onChange={(e) => setCompanyDraft({ ...companyDraft, industry: e.target.value })} />
+              <input className={inputCls} placeholder="Website URL" value={companyDraft.website} onChange={(e) => setCompanyDraft({ ...companyDraft, website: e.target.value })} />
+              <input className={inputCls} placeholder="HR Contact (name / email / phone)" value={companyDraft.hr_contact} onChange={(e) => setCompanyDraft({ ...companyDraft, hr_contact: e.target.value })} />
+            </div>
+            <textarea className={`${inputCls} w-full`} rows={3} placeholder="Description" value={companyDraft.description} onChange={(e) => setCompanyDraft({ ...companyDraft, description: e.target.value })} />
+            <div className="flex gap-3">
+              <button type="submit" className="rounded-lg bg-indigo-600 text-white px-4 py-2 text-sm">Save changes</button>
+              <button type="button" onClick={() => setEditingCompany(false)} className="text-sm text-slate-600">Cancel</button>
+            </div>
+          </form>
         )}
       </div>
 

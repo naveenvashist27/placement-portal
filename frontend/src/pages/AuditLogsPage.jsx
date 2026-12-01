@@ -15,7 +15,10 @@ export default function AuditLogsPage() {
 
   return (
     <div className="space-y-4">
-      <h2 className="text-2xl font-semibold">Audit logs</h2>
+      <div>
+        <h2 className="text-2xl font-semibold text-slate-900">Audit logs</h2>
+        <p className="text-sm text-slate-500">Immutable record of approvals, drives, placements, and exports.</p>
+      </div>
       <div className="bg-white border rounded-xl overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-left">
@@ -29,12 +32,14 @@ export default function AuditLogsPage() {
           </thead>
           <tbody>
             {data.items.map((l) => (
-              <tr key={l.id} className="border-t">
+              <tr key={l.id} className="border-t hover:bg-slate-50/80 transition-colors">
                 <td className="p-3 whitespace-nowrap">{new Date(l.created_at).toLocaleString()}</td>
                 <td className="p-3">
                   #{l.actor_id} <span className="text-slate-400">({l.actor_role})</span>
                 </td>
-                <td className="p-3 font-mono text-xs">{l.action}</td>
+                <td className="p-3">
+                  <span className="rounded bg-indigo-50 text-indigo-800 px-2 py-0.5 font-mono text-xs font-medium">{l.action}</span>
+                </td>
                 <td className="p-3">
                   {l.entity_type}
                   {l.entity_id != null && ` #${l.entity_id}`}

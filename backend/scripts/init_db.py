@@ -37,6 +37,11 @@ async def main() -> None:
         await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url VARCHAR(512)"))
         await conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google_sub ON users (google_sub)"))
         await conn.execute(text("ALTER TABLE registration_forms ADD COLUMN IF NOT EXISTS eligibility_json TEXT"))
+        await conn.execute(text("ALTER TABLE companies ADD COLUMN IF NOT EXISTS hr_contact VARCHAR(255)"))
+        await conn.execute(text("ALTER TABLE registrations ADD COLUMN IF NOT EXISTS status VARCHAR(32) DEFAULT 'APPLIED'"))
+        await conn.execute(text("ALTER TABLE registrations ADD COLUMN IF NOT EXISTS review_note TEXT"))
+        await conn.execute(text("ALTER TABLE registrations ADD COLUMN IF NOT EXISTS interview_at TIMESTAMPTZ"))
+        await conn.execute(text("ALTER TABLE registrations ADD COLUMN IF NOT EXISTS interview_details TEXT"))
     print("Database tables created.")
 
 

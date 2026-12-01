@@ -1,4 +1,6 @@
-from pydantic import BaseModel, EmailStr, Field
+from typing import Literal
+
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.models.enums import UserRole
 
@@ -24,9 +26,40 @@ class SignupDetails(BaseModel):
     phone: str | None = Field(default=None, max_length=32)
 
 
+class PcellSignupDetails(BaseModel):
+    """Required details submitted by a first-time PCELL Member before TPO approval."""
+
+    full_name: str = Field(min_length=1, max_length=255)
+    enrollment_number: str = Field(min_length=1, max_length=64)
+    course: str = Field(min_length=1, max_length=128)
+    branch: str = Field(min_length=1, max_length=128)
+    year_semester: str = Field(min_length=1, max_length=64)
+    phone: str = Field(min_length=10, max_length=32)
+    profile_photo_data: str | None = None
+
+    @field_validator("full_name", "enrollment_number", "course", "branch", "year_semester")
+    @classmethod
+    def _strip_required(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("This field is required")
+        return cleaned
+
+    @field_validator("phone")
+    @classmethod
+    def _validate_phone(cls, v: str) -> str:
+        cleaned = v.strip()
+        digits = [c for c in cleaned if c.isdigit()]
+        if len(digits) < 10 or len(digits) > 15:
+            raise ValueError("Enter a valid 10 to 15 digit mobile number")
+        return cleaned
+
+
 class GoogleLoginRequest(BaseModel):
     credential: str  # Google ID token from the "Sign in with Google" button
+    requested_role: Literal["STUDENT", "PCELL_MEMBER"] = "STUDENT"
     details: SignupDetails | None = None
+    pcell_details: PcellSignupDetails | None = None
 
 
 class GoogleLoginResponse(BaseModel):

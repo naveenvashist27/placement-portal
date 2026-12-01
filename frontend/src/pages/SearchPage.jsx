@@ -20,20 +20,30 @@ export default function SearchPage() {
       <h2 className="text-xl font-semibold">Results for “{q}”</h2>
       {[
         ['Companies', data.companies, (c) => `/companies/${c.id}`, 'name'],
-        ['Questions', data.questions, null, 'text'],
-        ['Topics', data.topics, null, 'name'],
-        ['Skills', data.skills, null, 'name'],
-        ['Events', data.events, null, 'title'],
+        ['Questions', data.questions, (qn) => `/questions?q=${encodeURIComponent(qn.text.slice(0, 30))}`, 'text'],
+        ['Experiences', data.experiences, (e) => `/companies/${e.company_id}`, (e) => `Interview experience (Company #${e.company_id})`],
+        ['Topics', data.topics, () => '/topics', 'name'],
+        ['Skills', data.skills, () => '/skills', 'name'],
+        ['Events', data.events, () => '/events', 'title'],
       ].map(([label, items, linkFn, field]) =>
         items?.length ? (
-          <section key={label}>
-            <h3 className="font-medium">{label}</h3>
-            <ul className="mt-2 space-y-1 text-sm">
-              {items.map((item) => (
-                <li key={item.id}>
-                  {linkFn ? <Link to={linkFn(item)}>{item[field]}</Link> : item[field]}
-                </li>
-              ))}
+          <section key={label} className="bg-white border rounded-xl p-4">
+            <h3 className="font-semibold text-slate-900">{label}</h3>
+            <ul className="mt-2 space-y-1.5 text-sm">
+              {items.map((item) => {
+                const text = typeof field === 'function' ? field(item) : item[field]
+                return (
+                  <li key={`${label}-${item.id}`}>
+                    {linkFn ? (
+                      <Link to={linkFn(item)} className="text-indigo-700 hover:underline">
+                        {text}
+                      </Link>
+                    ) : (
+                      text
+                    )}
+                  </li>
+                )
+              })}
             </ul>
           </section>
         ) : null,

@@ -26,6 +26,7 @@ class User(Base):
     )
 
     student_profile: Mapped["StudentProfile | None"] = relationship(back_populates="user", uselist=False)
+    pcell_profile: Mapped["PcellProfile | None"] = relationship(back_populates="user", uselist=False)
     approval_requests: Mapped[list["ApprovalRequest"]] = relationship(
         back_populates="user", foreign_keys="ApprovalRequest.user_id"
     )
@@ -57,6 +58,24 @@ class StudentProfile(Base):
     github_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
 
     user: Mapped[User] = relationship(back_populates="student_profile")
+
+
+class PcellProfile(Base):
+    __tablename__ = "pcell_profiles"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    enrollment_number: Mapped[str] = mapped_column(String(64), index=True)
+    course: Mapped[str] = mapped_column(String(128))
+    branch: Mapped[str] = mapped_column(String(128))
+    year_semester: Mapped[str] = mapped_column(String(64))
+    phone: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    user: Mapped[User] = relationship(back_populates="pcell_profile")
 
 
 class ApprovalRequest(Base):

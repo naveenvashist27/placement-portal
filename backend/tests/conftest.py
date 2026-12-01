@@ -77,6 +77,11 @@ def _login(client: TestClient, email: str) -> dict:
 
 
 @pytest.fixture(scope="session")
+def tpo(client):
+    return _login(client, "tpo@test.dev")
+
+
+@pytest.fixture(scope="session")
 def pcell(client):
     return _login(client, "pcell@test.dev")
 

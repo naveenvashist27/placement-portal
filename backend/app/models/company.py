@@ -15,6 +15,7 @@ class Company(Base):
     website: Mapped[str | None] = mapped_column(String(512), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     hiring_info: Mapped[str | None] = mapped_column(Text, nullable=True)
+    hr_contact: Mapped[str | None] = mapped_column(String(255), nullable=True)
     logo_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

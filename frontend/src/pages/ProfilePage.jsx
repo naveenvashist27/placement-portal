@@ -22,14 +22,26 @@ export default function ProfilePage() {
   const { push } = useToast()
   const [profile, setProfile] = useState(null)
   const [pw, setPw] = useState({ current_password: '', new_password: '' })
+  const [pcellPhoto, setPcellPhoto] = useState(null)
 
   useEffect(() => {
     api.get('/api/profile').then((r) => setProfile(r.data))
   }, [])
 
+  useEffect(() => {
+    if (!profile?.has_profile_photo) return
+    let url = null
+    api.get('/api/profile/photo', { responseType: 'blob' }).then((r) => {
+      url = URL.createObjectURL(r.data)
+      setPcellPhoto(url)
+    }).catch(() => {})
+    return () => { if (url) URL.revokeObjectURL(url) }
+  }, [profile?.has_profile_photo])
+
   if (!profile) return <p className="text-slate-500 text-sm">Loading...</p>
 
   const isStudent = profile.role === 'STUDENT'
+  const isPcell = profile.role === 'PCELL_MEMBER'
   const set = (k) => (e) => setProfile({ ...profile, [k]: e.target.value })
 
   const save = async (e) => {
@@ -73,11 +85,21 @@ export default function ProfilePage() {
           <label className="text-sm font-medium">Email</label>
           <input className={`${inputCls} bg-slate-50`} value={profile.email} disabled />
         </div>
-        {isStudent && (
+        {isStudent && (() => {
+          const pct = profileCompleteness(profile)
+          return (
           <>
-            <div className="rounded-lg bg-indigo-50 p-3 text-sm text-indigo-800">
-              Profile {profileCompleteness(profile)}% complete. Registration forms use these details to fill
-              themselves in, so keep them up to date.
+            <div className="rounded-xl bg-indigo-50/80 border border-indigo-100 p-4 space-y-2">
+              <div className="flex items-center justify-between text-sm font-medium text-indigo-900">
+                <span>Profile completeness</span>
+                <span>{pct}%</span>
+              </div>
+              <div className="h-2 rounded-full bg-indigo-100 overflow-hidden">
+                <div className="h-full rounded-full bg-gradient-to-r from-indigo-700 to-purple-600 transition-all" style={{ width: `${pct}%` }} />
+              </div>
+              <p className="text-xs text-indigo-700">
+                Registration forms auto-fill from these details and check drive eligibility against them.
+              </p>
             </div>
             <div className="grid sm:grid-cols-2 gap-4">
               {STUDENT_FIELDS.map((f) => (
@@ -96,6 +118,27 @@ export default function ProfilePage() {
               <textarea className={inputCls} rows={3} value={profile.bio || ''} onChange={set('bio')} />
             </div>
           </>
+          )
+        })()}
+        {isPcell && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+            <div className="flex items-center gap-3">
+              {(pcellPhoto || profile.avatar_url) && (
+                <img src={pcellPhoto || profile.avatar_url} alt={profile.full_name} className="h-12 w-12 rounded-full object-cover border" />
+              )}
+              <div>
+                <p className="text-sm font-semibold text-slate-900">PCELL Member Details</p>
+                <p className="text-xs text-slate-500">Verified during TPO approval</p>
+              </div>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3 text-sm">
+              <div><span className="text-slate-500">Enrollment:</span> <span className="font-medium">{profile.enrollment_number || '—'}</span></div>
+              <div><span className="text-slate-500">Course:</span> <span className="font-medium">{profile.course || '—'}</span></div>
+              <div><span className="text-slate-500">Branch:</span> <span className="font-medium">{profile.branch || '—'}</span></div>
+              <div><span className="text-slate-500">Year / Sem:</span> <span className="font-medium">{profile.year_semester || '—'}</span></div>
+              <div><span className="text-slate-500">Mobile:</span> <span className="font-medium">{profile.phone || '—'}</span></div>
+            </div>
+          </div>
         )}
         <button type="submit" className="rounded-lg bg-indigo-600 text-white px-4 py-2 text-sm">
           Save changes

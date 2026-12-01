@@ -16,7 +16,7 @@ const emptyRules = {
   batches: '',
   passing_years: '',
 }
-const emptyForm = { title: '', description: '', registration_deadline: '', external_link: '', status: 'OPEN', fields: [], eligibility: emptyRules }
+const emptyForm = { title: '', description: '', company_id: '', role_id: '', registration_deadline: '', external_link: '', status: 'OPEN', fields: [], eligibility: emptyRules }
 
 function StatusSelect({ value, onChange, options }) {
   return (
@@ -73,8 +73,41 @@ function Events() {
       <h2 className="text-2xl font-semibold">Events & announcements</h2>
       <form onSubmit={create} className="bg-white border rounded-xl p-5 space-y-3 max-w-2xl">
         <h3 className="font-semibold">New event</h3>
-        <input className={inputCls} placeholder="Title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} required />
-        <textarea className={inputCls} rows={3} placeholder="Description" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} required />
+        <input className={inputCls} placeholder="Drive / form title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} required />
+        <div className="grid sm:grid-cols-2 gap-3">
+          <label className="text-sm font-medium block">
+            Company (optional)
+            <select
+              className={inputCls}
+              value={draft.company_id}
+              onChange={(e) => setDraft({ ...draft, company_id: e.target.value, role_id: '' })}
+            >
+              <option value="">— None / General Drive —</option>
+              {companies.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm font-medium block">
+            Role (optional)
+            <select
+              className={inputCls}
+              value={draft.role_id}
+              disabled={!draft.company_id}
+              onChange={(e) => setDraft({ ...draft, role_id: e.target.value })}
+            >
+              <option value="">— Any role —</option>
+              {companyRoles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.title} ({r.visit_year})
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <textarea className={inputCls} rows={3} placeholder="Description, job location, CTC/package, selection process" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} required />
         <StatusSelect value={draft.status} onChange={(e) => setDraft({ ...draft, status: e.target.value })} options={['DRAFT', 'PUBLISHED']} />
         <button type="submit" className="rounded-lg bg-indigo-600 text-white px-4 py-2 text-sm">
           Create event
@@ -289,9 +322,119 @@ const rulesFromJson = (json) => {
   }
 }
 
+const APP_STATUSES = ['APPLIED', 'SHORTLISTED', 'INTERVIEW_SCHEDULED', 'SELECTED', 'REJECTED']
+
+const STATUS_BADGE = {
+  APPLIED: 'bg-slate-100 text-slate-700',
+  SHORTLISTED: 'bg-indigo-100 text-indigo-800',
+  INTERVIEW_SCHEDULED: 'bg-purple-100 text-purple-800',
+  SELECTED: 'bg-emerald-100 text-emerald-800',
+  REJECTED: 'bg-red-100 text-red-700',
+}
+
+function ApplicantRow({ r, cols, onUpdated }) {
+  const { push } = useToast()
+  const data = parseJson(r.responses_json, {})
+  const [status, setStatus] = useState(r.status || 'APPLIED')
+  const [reviewNote, setReviewNote] = useState(r.review_note || '')
+  const [interviewAt, setInterviewAt] = useState(() => {
+    if (!r.interview_at) return ''
+    const d = new Date(r.interview_at)
+    d.setMinutes(d.getMinutes() - d.getTimezoneOffset())
+    return d.toISOString().slice(0, 16)
+  })
+  const [interviewDetails, setInterviewDetails] = useState(r.interview_details || '')
+  const [saving, setSaving] = useState(false)
+
+  const saveStatus = async () => {
+    setSaving(true)
+    try {
+      await api.put(`/api/registrations/${r.id}/status`, {
+        status,
+        review_note: reviewNote || null,
+        interview_at: interviewAt ? new Date(interviewAt).toISOString() : null,
+        interview_details: interviewDetails || null,
+      })
+      push(`Updated ${r.student_name} to ${status.replace('_', ' ')}`, 'success')
+      onUpdated()
+    } catch (err) {
+      push(errMsg(err, 'Could not update status'), 'error')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <tr className="border-t align-top">
+      <td className="py-3 pr-4">
+        <p className="font-medium text-slate-900">{r.student_name}</p>
+        <p className="text-xs text-slate-500">{r.student_email}</p>
+        {(r.roll_number || r.course || r.cgpa) && (
+          <p className="text-xs text-slate-500 mt-0.5">
+            {[r.roll_number, r.course, r.branch, r.cgpa ? `CGPA ${r.cgpa}` : null].filter(Boolean).join(' · ')}
+          </p>
+        )}
+      </td>
+      {cols.map((c) => (
+        <td key={c.key} className="py-3 pr-4">
+          {data[c.key] ?? '—'}
+        </td>
+      ))}
+      <td className="py-3 pr-4">
+        <div className="space-y-1.5 min-w-[15rem]">
+          <div className="flex items-center gap-2">
+            <select
+              className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-medium"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
+              {APP_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s.replace('_', ' ')}
+                </option>
+              ))}
+            </select>
+            <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${STATUS_BADGE[status] || STATUS_BADGE.APPLIED}`}>
+              {status.replace('_', ' ')}
+            </span>
+          </div>
+          <input
+            type="datetime-local"
+            className="w-full rounded border border-slate-300 px-2 py-1 text-xs"
+            value={interviewAt}
+            onChange={(e) => setInterviewAt(e.target.value)}
+            title="Interview date & time (optional)"
+          />
+          <input
+            type="text"
+            placeholder="Interview venue / link or review note"
+            className="w-full rounded border border-slate-300 px-2 py-1 text-xs"
+            value={interviewDetails || reviewNote}
+            onChange={(e) => {
+              setInterviewDetails(e.target.value)
+              setReviewNote(e.target.value)
+            }}
+          />
+          <button
+            type="button"
+            disabled={saving}
+            onClick={saveStatus}
+            className="rounded bg-indigo-600 text-white px-2.5 py-1 text-xs hover:bg-indigo-700 disabled:opacity-60"
+          >
+            {saving ? 'Saving...' : 'Update & notify'}
+          </button>
+        </div>
+      </td>
+      <td className="py-3 pr-4 whitespace-nowrap text-xs text-slate-500">{new Date(r.created_at).toLocaleString()}</td>
+    </tr>
+  )
+}
+
 function Registrations() {
   const { push } = useToast()
   const [forms, setForms] = useState([])
+  const [companies, setCompanies] = useState([])
+  const [companyRoles, setCompanyRoles] = useState([])
   const [draft, setDraft] = useState(emptyForm)
   const [openId, setOpenId] = useState(null)
   const [regs, setRegs] = useState([])
@@ -301,7 +444,26 @@ function Registrations() {
 
   useEffect(() => {
     load()
+    api.get('/api/companies', { params: { page_size: 100 } }).then((r) => setCompanies(r.data.items))
   }, [])
+
+  useEffect(() => {
+    if (!draft.company_id) {
+      setCompanyRoles([])
+      return
+    }
+    api.get(`/api/companies/${draft.company_id}/detail`).then(async (r) => {
+      const years = r.data.years || []
+      const allRoles = []
+      for (const y of years) {
+        const res = await api.get(`/api/company-years/${y.id}/roles`)
+        for (const role of res.data) {
+          allRoles.push({ ...role, visit_year: y.visit_year })
+        }
+      }
+      setCompanyRoles(allRoles)
+    }).catch(() => setCompanyRoles([]))
+  }, [draft.company_id])
 
   const create = async (e) => {
     e.preventDefault()
@@ -309,6 +471,8 @@ function Registrations() {
       const { fields, eligibility, ...rest } = draft
       const body = {
         ...rest,
+        company_id: draft.company_id ? Number(draft.company_id) : null,
+        role_id: draft.role_id ? Number(draft.role_id) : null,
         registration_deadline: new Date(draft.registration_deadline).toISOString(),
         external_link: draft.external_link || null,
         form_fields_json: fields.length ? serializeFields(fields) : null,
@@ -318,7 +482,7 @@ function Registrations() {
       else await api.post('/api/registrations/forms', body)
       setDraft(emptyForm)
       setEditingId(null)
-      push(editingId ? 'Registration form updated' : 'Registration form created', 'success')
+      push(editingId ? 'Placement drive updated' : 'Placement drive created', 'success')
       load()
     } catch (err) {
       push(errMsg(err, editingId ? 'Could not update form' : 'Could not create form'), 'error')
@@ -331,6 +495,8 @@ function Registrations() {
     setDraft({
       title: f.title,
       description: f.description,
+      company_id: f.company_id ? String(f.company_id) : '',
+      role_id: f.role_id ? String(f.role_id) : '',
       registration_deadline: deadline.toISOString().slice(0, 16),
       external_link: f.external_link || '',
       status: f.status,
@@ -400,8 +566,41 @@ function Registrations() {
             Students who already registered keep their saved answers, even if you change the questions.
           </p>
         )}
-        <input className={inputCls} placeholder="Title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} required />
-        <textarea className={inputCls} rows={3} placeholder="Description" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} required />
+        <input className={inputCls} placeholder="Drive / form title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} required />
+        <div className="grid sm:grid-cols-2 gap-3">
+          <label className="text-sm font-medium block">
+            Company (optional)
+            <select
+              className={inputCls}
+              value={draft.company_id}
+              onChange={(e) => setDraft({ ...draft, company_id: e.target.value, role_id: '' })}
+            >
+              <option value="">— None / General Drive —</option>
+              {companies.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm font-medium block">
+            Role (optional)
+            <select
+              className={inputCls}
+              value={draft.role_id}
+              disabled={!draft.company_id}
+              onChange={(e) => setDraft({ ...draft, role_id: e.target.value })}
+            >
+              <option value="">— Any role —</option>
+              {companyRoles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.title} ({r.visit_year})
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <textarea className={inputCls} rows={3} placeholder="Description, job location, CTC/package, selection process" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} required />
         <label className="text-sm font-medium block">
           Registration deadline
           <input type="datetime-local" className={inputCls} value={draft.registration_deadline} onChange={(e) => setDraft({ ...draft, registration_deadline: e.target.value })} required />
@@ -426,7 +625,14 @@ function Registrations() {
           <div key={f.id} className="bg-white border rounded-xl p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="font-medium">{f.title}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-medium">{f.title}</p>
+                  {f.company_name && (
+                    <span className="rounded-full bg-indigo-50 text-indigo-700 px-2.5 py-0.5 text-xs font-medium">
+                      {f.company_name}{f.role_title ? ` · ${f.role_title}` : ''}
+                    </span>
+                  )}
+                </div>
                 <p className="text-sm text-slate-600 mt-1">{f.description}</p>
                 <p className="text-xs text-slate-500 mt-2">
                   Deadline: {new Date(f.registration_deadline).toLocaleString()} · Status: {f.status}
@@ -465,31 +671,26 @@ function Registrations() {
                     <thead className="text-left text-slate-500">
                       <tr>
                         <th className="py-2 pr-4">Student</th>
-                        <th className="py-2 pr-4">Email</th>
                         {cols.map((c) => (
                           <th key={c.key} className="py-2 pr-4 whitespace-nowrap">
                             {c.label}
                           </th>
                         ))}
+                        <th className="py-2 pr-4">Application status & interview</th>
                         <th className="py-2 pr-4">Registered</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {regs.map((r) => {
-                        const data = parseJson(r.responses_json, {})
-                        return (
-                          <tr key={r.id} className="border-t">
-                            <td className="py-2 pr-4">{r.student_name}</td>
-                            <td className="py-2 pr-4">{r.student_email}</td>
-                            {cols.map((c) => (
-                              <td key={c.key} className="py-2 pr-4">
-                                {data[c.key] ?? '—'}
-                              </td>
-                            ))}
-                            <td className="py-2 pr-4 whitespace-nowrap">{new Date(r.created_at).toLocaleString()}</td>
-                          </tr>
-                        )
-                      })}
+                      {regs.map((r) => (
+                        <ApplicantRow
+                          key={r.id}
+                          r={r}
+                          cols={cols}
+                          onUpdated={() =>
+                            api.get(`/api/registrations/forms/${f.id}/registrations`).then((res) => setRegs(res.data.items))
+                          }
+                        />
+                      ))}
                       {regs.length === 0 && (
                         <tr>
                           <td colSpan={cols.length + 3} className="py-3 text-slate-500">

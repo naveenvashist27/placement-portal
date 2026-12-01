@@ -165,3 +165,45 @@ def test_invalid_rules_are_rejected(client, pcell):
         json={"title": "t", "description": "d", "registration_deadline": _deadline(), "eligibility_json": json.dumps({"min_cgpa": 15})},
     )
     assert r.status_code == 422
+
+
+def test_application_status_tracking_and_analytics(client, pcell, student):
+    f = _rules_form(client, pcell, {}, fields=[])
+    assert register(client, student, f["id"], {}).status_code == 200
+
+    apps = client.get("/api/registrations/my-applications", headers=student)
+    assert apps.status_code == 200
+    app_row = next(a for a in apps.json()["items"] if a["form_id"] == f["id"])
+    assert app_row["status"] == "APPLIED"
+
+    # Students cannot update application status
+    forbidden = client.put(
+        f"/api/registrations/{app_row['id']}/status",
+        headers=student,
+        json={"status": "SELECTED"},
+    )
+    assert forbidden.status_code == 403
+
+    # PCELL can shortlist / schedule interview / select
+    updated = client.put(
+        f"/api/registrations/{app_row['id']}/status",
+        headers=pcell,
+        json={"status": "INTERVIEW_SCHEDULED", "interview_details": "Room 204"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["status"] == "INTERVIEW_SCHEDULED"
+
+    apps_after = client.get("/api/registrations/my-applications", headers=student).json()["items"]
+    assert next(a for a in apps_after if a["id"] == app_row["id"])["interview_details"] == "Room 204"
+
+    # Dashboard analytics & student placements endpoints work
+    dash = client.get("/api/analytics/dashboard", headers=pcell)
+    assert dash.status_code == 200
+    assert "total_students" in dash.json()
+    assert "placement_percentage" in dash.json()
+
+    my_p = client.get("/api/placements/me", headers=student)
+    assert my_p.status_code == 200
+    assert "items" in my_p.json()
+
+    client.delete(f"/api/registrations/forms/{f['id']}", headers=pcell)

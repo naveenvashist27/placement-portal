@@ -7,6 +7,14 @@ CAMPUS = (22.6884251, 75.876705)
 INDORE_CENTRE = (22.7196, 75.8577)  # roughly 4 km away
 
 
+@pytest.fixture(autouse=True)
+def _test_geofence_settings(monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "campus_latitude", CAMPUS[0])
+    monkeypatch.setattr(s, "campus_longitude", CAMPUS[1])
+    monkeypatch.setattr(s, "campus_radius_m", 500)
+
+
 def test_distance_is_zero_at_same_point_and_sane_across_town():
     assert distance_m(*CAMPUS, *CAMPUS) == pytest.approx(0, abs=0.1)
     assert 3500 < distance_m(*CAMPUS, *INDORE_CENTRE) < 4500

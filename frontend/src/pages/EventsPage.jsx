@@ -55,7 +55,14 @@ function RegistrationCard({ form, profile, registered, onRegistered }) {
     <div id={`form-${form.id}`} className="bg-white border rounded-xl p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="font-medium">{form.title}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-medium">{form.title}</p>
+            {form.company_name && (
+              <span className="rounded-full bg-indigo-50 text-indigo-700 px-2.5 py-0.5 text-xs font-medium">
+                {form.company_name}{form.role_title ? ` · ${form.role_title}` : ''}
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-500">{form.description}</p>
           <p className="text-sm mt-1">
             Deadline: {new Date(form.registration_deadline).toLocaleString()} · Status:{' '}
@@ -160,31 +167,81 @@ function RegistrationCard({ form, profile, registered, onRegistered }) {
   )
 }
 
+const APP_STATUS_BADGE = {
+  APPLIED: 'bg-slate-100 text-slate-700',
+  SHORTLISTED: 'bg-indigo-100 text-indigo-800',
+  INTERVIEW_SCHEDULED: 'bg-purple-100 text-purple-800',
+  SELECTED: 'bg-emerald-100 text-emerald-800',
+  REJECTED: 'bg-red-100 text-red-700',
+}
+
 export default function EventsPage() {
   const [forms, setForms] = useState([])
   const [events, setEvents] = useState([])
   const [profile, setProfile] = useState(null)
   const [registeredIds, setRegisteredIds] = useState([])
+  const [myApps, setMyApps] = useState([])
+
+  const loadApps = () =>
+    api.get('/api/registrations/my-applications').then((r) => setMyApps(r.data.items || [])).catch(() => {})
 
   useEffect(() => {
     api.get('/api/registrations/forms').then((r) => setForms(r.data.items))
     api.get('/api/events').then((r) => setEvents(r.data.items))
     api.get('/api/profile').then((r) => setProfile(r.data))
     api.get('/api/registrations/forms/mine').then((r) => setRegisteredIds(r.data.form_ids))
+    loadApps()
   }, [])
 
   // Registering can change profile values (corrections), so reload it for the next form.
   const onRegistered = (formId) => {
     setRegisteredIds((ids) => [...ids, formId])
     api.get('/api/profile').then((r) => setProfile(r.data))
+    loadApps()
   }
 
   return (
     <div className="space-y-8">
-      <h2 className="text-2xl font-semibold">Events & announcements</h2>
+      <h2 className="text-2xl font-semibold">Placement drives & events</h2>
+
+      {myApps.length > 0 && (
+        <section className="space-y-3">
+          <h3 className="font-semibold">My applications & selection status</h3>
+          <div className="grid md:grid-cols-2 gap-3">
+            {myApps.map((a) => (
+              <div key={a.id} className="bg-white border rounded-xl p-4 space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-medium text-slate-900">{a.form_title}</p>
+                    {a.company_name && (
+                      <p className="text-xs text-slate-500">
+                        {a.company_name}{a.role_title ? ` · ${a.role_title}` : ''}
+                      </p>
+                    )}
+                  </div>
+                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0 ${APP_STATUS_BADGE[a.status] || APP_STATUS_BADGE.APPLIED}`}>
+                    {a.status.replace('_', ' ')}
+                  </span>
+                </div>
+                {a.interview_at && (
+                  <p className="text-xs text-purple-700 font-medium">
+                    Interview: {new Date(a.interview_at).toLocaleString()}
+                  </p>
+                )}
+                {a.interview_details && (
+                  <p className="text-xs text-slate-600">{a.interview_details}</p>
+                )}
+                {!a.interview_details && a.review_note && (
+                  <p className="text-xs text-slate-600">Note: {a.review_note}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="space-y-3">
-        <h3 className="font-semibold">Registration forms</h3>
+        <h3 className="font-semibold">Registration forms & active drives</h3>
         {forms.map((f) => (
           <RegistrationCard
             key={f.id}

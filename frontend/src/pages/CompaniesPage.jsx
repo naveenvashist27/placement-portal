@@ -10,7 +10,7 @@ export default function CompaniesPage() {
   const canManage = user?.role === 'PCELL_MEMBER' || user?.role === 'TPO'
   const [items, setItems] = useState([])
   const [q, setQ] = useState('')
-  const [draft, setDraft] = useState({ name: '', industry: '', description: '' })
+  const [draft, setDraft] = useState({ name: '', industry: '', website: '', hr_contact: '', description: '' })
 
   const load = (search = '') => {
     api.get('/api/companies', { params: { q: search || undefined } }).then((r) => setItems(r.data.items))
@@ -26,9 +26,11 @@ export default function CompaniesPage() {
       await api.post('/api/companies', {
         name: draft.name,
         industry: draft.industry || null,
+        website: draft.website || null,
+        hr_contact: draft.hr_contact || null,
         description: draft.description || null,
       })
-      setDraft({ name: '', industry: '', description: '' })
+      setDraft({ name: '', industry: '', website: '', hr_contact: '', description: '' })
       push('Company added', 'success')
       load()
     } catch (err) {
@@ -66,6 +68,20 @@ export default function CompaniesPage() {
             value={draft.industry}
             onChange={(e) => setDraft({ ...draft, industry: e.target.value })}
           />
+          <div className="grid sm:grid-cols-2 gap-3">
+            <input
+              className="w-full rounded-lg border px-3 py-2 text-sm"
+              placeholder="Website URL (optional)"
+              value={draft.website}
+              onChange={(e) => setDraft({ ...draft, website: e.target.value })}
+            />
+            <input
+              className="w-full rounded-lg border px-3 py-2 text-sm"
+              placeholder="HR / Contact info (optional)"
+              value={draft.hr_contact}
+              onChange={(e) => setDraft({ ...draft, hr_contact: e.target.value })}
+            />
+          </div>
           <textarea
             className="w-full rounded-lg border px-3 py-2 text-sm"
             rows={2}

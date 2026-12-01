@@ -6,8 +6,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.dependencies.auth import RequirePcell
+from app.dependencies.auth import RequirePcell, get_current_user
 from app.models.company import Company, CompanyRole, CompanyYear
+from app.models.content import Notification
 from app.models.enums import PlacementStatus, UserRole
 from app.models.placement import PlacementRecord
 from app.models.user import StudentProfile, User
@@ -46,6 +47,22 @@ def _row(rec, student, profile, company, year, role):
         "placement_type": rec.placement_type,
         "placement_status": rec.placement_status.value,
     }
+
+
+@router.get("/me")
+async def my_placements(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    stmt = (
+        select(PlacementRecord, User, StudentProfile, Company, CompanyYear, CompanyRole)
+        .join(User, User.id == PlacementRecord.student_id)
+        .outerjoin(StudentProfile, StudentProfile.user_id == User.id)
+        .join(Company, Company.id == PlacementRecord.company_id)
+        .join(CompanyYear, CompanyYear.id == PlacementRecord.company_year_id)
+        .outerjoin(CompanyRole, CompanyRole.id == PlacementRecord.role_id)
+        .where(PlacementRecord.student_id == user.id)
+        .order_by(PlacementRecord.created_at.desc())
+    )
+    rows = (await db.execute(stmt)).all()
+    return {"items": [_row(*r) for r in rows]}
 
 
 @router.get("")
@@ -99,6 +116,15 @@ async def create_placement(body: PlacementIn, db: AsyncSession = Depends(get_db)
     rec = PlacementRecord(**body.model_dump())
     db.add(rec)
     await db.flush()
+    company = await db.get(Company, body.company_id)
+    db.add(
+        Notification(
+            user_id=body.student_id,
+            title="Placement Offer Recorded",
+            message=f"A placement record ({body.placement_status.value}) has been added for {company.name if company else 'a company'}.",
+            notification_type="INFO",
+        )
+    )
     await write_audit(db, user, "CREATE_PLACEMENT", "placement", rec.id, f"student={body.student_id} company={body.company_id}")
     return {"id": rec.id}
 

@@ -13,7 +13,7 @@ from app.routes.analytics import router as analytics_router
 from app.routes.campus import router as campus_router
 from app.routes.auth import router as auth_router
 from app.routes.companies import roles_router, router as companies_router, years_router
-from app.routes.events_registrations import events_router, forms_router
+from app.routes.events_registrations import events_router, forms_router, registrations_router
 from app.routes.experiences import router as experiences_router
 from app.routes.misc import router as misc_router
 from app.routes.placements import router as placements_router
@@ -74,6 +74,7 @@ app.include_router(submissions_router)
 app.include_router(experiences_router)
 app.include_router(events_router)
 app.include_router(forms_router)
+app.include_router(registrations_router)
 app.include_router(resume_router)
 app.include_router(analytics_router)
 app.include_router(placements_router)

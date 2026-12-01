@@ -63,3 +63,11 @@ class NotificationType(str, enum.Enum):
     DEADLINE = "DEADLINE"
     VERIFICATION = "VERIFICATION"
     SYSTEM = "SYSTEM"
+
+
+class ApplicationStatus(str, enum.Enum):
+    APPLIED = "APPLIED"
+    SHORTLISTED = "SHORTLISTED"
+    INTERVIEW_SCHEDULED = "INTERVIEW_SCHEDULED"
+    SELECTED = "SELECTED"
+    REJECTED = "REJECTED"

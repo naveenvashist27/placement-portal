@@ -45,10 +45,10 @@ export default function StatsCards({ editable = false }) {
     <div className="space-y-3">
       <div className="grid sm:grid-cols-2 gap-4">
         {CARDS.map(({ key, label, icon: Icon }) => (
-          <div key={key} className="hover-grow bg-gradient-to-br from-indigo-600 to-indigo-800 text-white rounded-2xl p-6 shadow-sm">
-            <Icon size={22} className="opacity-80" />
+          <div key={key} className="hover-grow bg-gradient-to-br from-slate-900 via-indigo-950 to-indigo-900 text-white rounded-2xl p-6 shadow-sm ring-1 ring-purple-500/20">
+            <Icon size={22} className="text-purple-300" />
             <p className="text-5xl font-bold mt-3">{stats ? <CountUp value={stats[key]} /> : 0}</p>
-            <p className="text-sm text-indigo-100 mt-1">{label}</p>
+            <p className="text-sm text-indigo-200 mt-1">{label}</p>
           </div>
         ))}
       </div>

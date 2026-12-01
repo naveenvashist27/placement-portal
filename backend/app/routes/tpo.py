@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
@@ -7,7 +9,8 @@ from app.core.database import get_db
 from app.dependencies.auth import RequireTpo
 from app.models.audit import AuditLog
 from app.models.enums import UserRole, UserStatus
-from app.models.user import ApprovalRequest, User
+from app.models.user import ApprovalRequest, PcellProfile, User
+from app.routes.profile import serve_user_photo
 from app.schemas.common import PaginatedResponse
 from app.services.audit_service import write_audit
 
@@ -19,6 +22,14 @@ class PcellMemberOut(BaseModel):
     email: str
     full_name: str
     status: UserStatus
+    enrollment_number: str | None = None
+    course: str | None = None
+    branch: str | None = None
+    year_semester: str | None = None
+    phone: str | None = None
+    avatar_url: str | None = None
+    has_profile_photo: bool = False
+    created_at: datetime | None = None
 
     model_config = {"from_attributes": True}
 
@@ -30,10 +41,39 @@ async def list_pcell_members(
     db: AsyncSession = Depends(get_db),
     _: User = RequireTpo,
 ):
-    stmt = select(User).where(User.role == UserRole.PCELL_MEMBER)
+    stmt = (
+        select(User, PcellProfile)
+        .outerjoin(PcellProfile, PcellProfile.user_id == User.id)
+        .where(User.role == UserRole.PCELL_MEMBER)
+    )
     total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
     result = await db.execute(stmt.order_by(User.created_at.desc()).offset((page - 1) * page_size).limit(page_size))
-    return PaginatedResponse(items=result.scalars().all(), total=total or 0, page=page, page_size=page_size)
+    items = [
+        PcellMemberOut(
+            id=u.id,
+            email=u.email,
+            full_name=u.full_name,
+            status=u.status,
+            enrollment_number=p.enrollment_number if p else None,
+            course=p.course if p else None,
+            branch=p.branch if p else None,
+            year_semester=p.year_semester if p else None,
+            phone=p.phone if p else None,
+            avatar_url=u.avatar_url,
+            has_profile_photo=bool(u.profile_image_path),
+            created_at=u.created_at,
+        )
+        for u, p in result.all()
+    ]
+    return PaginatedResponse(items=items, total=total or 0, page=page, page_size=page_size)
+
+
+@router.get("/pcell-members/{user_id}/photo")
+async def pcell_member_photo(user_id: int, db: AsyncSession = Depends(get_db), _: User = RequireTpo):
+    user = await db.get(User, user_id)
+    if not user or user.role != UserRole.PCELL_MEMBER:
+        raise HTTPException(status_code=404, detail="PCELL member not found")
+    return serve_user_photo(user)
 
 
 @router.post("/pcell-members/{user_id}/approve")
@@ -56,6 +96,10 @@ async def reject_pcell(user_id: int, db: AsyncSession = Depends(get_db), actor: 
     if not user or user.role != UserRole.PCELL_MEMBER:
         raise HTTPException(status_code=404, detail="PCELL member not found")
     user.status = UserStatus.REJECTED
+    req = await db.execute(select(ApprovalRequest).where(ApprovalRequest.user_id == user_id))
+    for r in req.scalars():
+        r.status = UserStatus.REJECTED
+        r.reviewed_by_id = actor.id
     await write_audit(db, actor, "REJECT_PCELL_MEMBER", "user", user.id)
     return {"message": "Rejected"}
 

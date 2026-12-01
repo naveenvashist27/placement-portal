@@ -12,8 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.dependencies.auth import RequirePcell, RequireStudent, get_current_user
-from app.models.content import Event, Registration, RegistrationForm
-from app.models.enums import EventStatus, FormStatus, UserRole
+from app.models.company import Company, CompanyRole
+from app.models.content import Event, Notification, Registration, RegistrationForm
+from app.models.enums import ApplicationStatus, EventStatus, FormStatus, UserRole, UserStatus
 from app.models.user import StudentProfile, User
 from app.routes.profile import STUDENT_FIELDS, ProfileUpdate
 from app.schemas.common import PaginatedResponse
@@ -22,6 +23,7 @@ from app.services.audit_service import write_audit
 
 events_router = APIRouter(prefix="/api/events", tags=["events"])
 forms_router = APIRouter(prefix="/api/registrations/forms", tags=["registrations"])
+registrations_router = APIRouter(prefix="/api/registrations", tags=["registrations"])
 
 
 class EventIn(BaseModel):
@@ -103,7 +105,9 @@ class FormOut(BaseModel):
     title: str
     description: str
     company_id: int | None
+    company_name: str | None = None
     role_id: int | None
+    role_title: str | None = None
     registration_deadline: datetime
     status: FormStatus
     external_link: str | None
@@ -113,6 +117,14 @@ class FormOut(BaseModel):
     ineligible_reasons: list[str] = []  # why the logged-in student can't register (students only)
 
     model_config = {"from_attributes": True}
+
+
+async def _notify_active_students(db: AsyncSession, title: str, message: str, notification_type: str = "INFO") -> None:
+    student_ids = (
+        await db.execute(select(User.id).where(User.role == UserRole.STUDENT, User.status == UserStatus.ACTIVE))
+    ).scalars().all()
+    for sid in student_ids:
+        db.add(Notification(user_id=sid, title=title, message=message, notification_type=notification_type))
 
 
 ELIGIBILITY_KEYS = ("cgpa", "tenth_percentage", "twelfth_percentage", "has_atkt", "course", "batch", "graduation_year")
@@ -151,7 +163,27 @@ async def list_events(
         .offset((page - 1) * page_size)
         .limit(page_size)
     )
-    return PaginatedResponse(items=result.scalars().all(), total=total or 0, page=page, page_size=page_size)
+    now = datetime.now(timezone.utc)
+    items = []
+    for ev in result.scalars().all():
+        eff_status = ev.status
+        if eff_status == EventStatus.PUBLISHED and ev.registration_deadline:
+            dl = ev.registration_deadline
+            if dl.tzinfo is None:
+                dl = dl.replace(tzinfo=timezone.utc)
+            if now > dl:
+                eff_status = EventStatus.CLOSED
+        items.append(
+            EventOut(
+                id=ev.id,
+                title=ev.title,
+                description=ev.description,
+                company_id=ev.company_id,
+                registration_deadline=ev.registration_deadline,
+                status=eff_status,
+            )
+        )
+    return PaginatedResponse(items=items, total=total or 0, page=page, page_size=page_size)
 
 
 @events_router.post("", response_model=EventOut)
@@ -200,11 +232,43 @@ async def list_forms(
     profile = None
     if user.role == UserRole.STUDENT:
         profile = (await db.execute(select(StudentProfile).where(StudentProfile.user_id == user.id))).scalar_one_or_none()
+    company_ids = {f.company_id for f in forms if f.company_id}
+    role_ids = {f.role_id for f in forms if f.role_id}
+    companies = (
+        {c.id: c.name for c in (await db.execute(select(Company).where(Company.id.in_(company_ids)))).scalars().all()}
+        if company_ids
+        else {}
+    )
+    roles = (
+        {r.id: r.title for r in (await db.execute(select(CompanyRole).where(CompanyRole.id.in_(role_ids)))).scalars().all()}
+        if role_ids
+        else {}
+    )
+    out_items = []
     for f in forms:
-        f.status = _effective_form_status(f)
-        f.eligibility_summary = eligibility.describe(json.loads(f.eligibility_json)) if f.eligibility_json else []
-        f.ineligible_reasons = eligibility.check(f.eligibility_json, _eligibility_values(profile)) if user.role == UserRole.STUDENT else []
-    return PaginatedResponse(items=forms, total=total or 0, page=page, page_size=page_size)
+        out_items.append(
+            FormOut(
+                id=f.id,
+                title=f.title,
+                description=f.description,
+                company_id=f.company_id,
+                company_name=companies.get(f.company_id) if f.company_id else None,
+                role_id=f.role_id,
+                role_title=roles.get(f.role_id) if f.role_id else None,
+                registration_deadline=f.registration_deadline,
+                status=_effective_form_status(f),
+                external_link=f.external_link,
+                form_fields_json=f.form_fields_json,
+                eligibility_json=f.eligibility_json,
+                eligibility_summary=eligibility.describe(json.loads(f.eligibility_json)) if f.eligibility_json else [],
+                ineligible_reasons=(
+                    eligibility.check(f.eligibility_json, _eligibility_values(profile))
+                    if user.role == UserRole.STUDENT
+                    else []
+                ),
+            )
+        )
+    return PaginatedResponse(items=out_items, total=total or 0, page=page, page_size=page_size)
 
 
 @forms_router.post("", response_model=FormOut)
@@ -212,6 +276,14 @@ async def create_form(body: FormIn, db: AsyncSession = Depends(get_db), user: Us
     form = RegistrationForm(created_by_id=user.id, **body.model_dump())
     db.add(form)
     await db.flush()
+    if form.status == FormStatus.OPEN:
+        await _notify_active_students(
+            db,
+            title=f"New Placement Drive: {form.title}",
+            message=f"Registrations are now open until {form.registration_deadline.strftime('%d %b %Y')}.",
+            notification_type="DEADLINE",
+        )
+    await write_audit(db, user, "CREATE_DRIVE_FORM", "registration_form", form.id)
     return form
 
 
@@ -220,8 +292,17 @@ async def update_form(form_id: int, body: FormIn, db: AsyncSession = Depends(get
     form = await db.get(RegistrationForm, form_id)
     if not form:
         raise HTTPException(status_code=404, detail="Form not found")
+    was_open = form.status == FormStatus.OPEN
     for k, v in body.model_dump(exclude_unset=True).items():
         setattr(form, k, v)
+    if not was_open and form.status == FormStatus.OPEN:
+        await _notify_active_students(
+            db,
+            title=f"Placement Drive Open: {form.title}",
+            message=f"Registrations are open until {form.registration_deadline.strftime('%d %b %Y')}.",
+            notification_type="DEADLINE",
+        )
+    await write_audit(db, user, "UPDATE_DRIVE_FORM", "registration_form", form.id)
     return form
 
 
@@ -303,7 +384,14 @@ async def register_form(form_id: int, body: RegisterIn | None = None, db: AsyncS
         for key, value in corrected.items():
             setattr(profile, key, value)
 
-    db.add(Registration(form_id=form_id, student_id=user.id, responses_json=json.dumps(answers)))
+    db.add(
+        Registration(
+            form_id=form_id,
+            student_id=user.id,
+            responses_json=json.dumps(answers),
+            status=ApplicationStatus.APPLIED,
+        )
+    )
     return {"message": "Registered successfully"}
 
 
@@ -316,8 +404,9 @@ async def list_form_registrations(
     _: User = RequirePcell,
 ):
     stmt = (
-        select(Registration, User)
+        select(Registration, User, StudentProfile)
         .join(User, User.id == Registration.student_id)
+        .outerjoin(StudentProfile, StudentProfile.user_id == User.id)
         .where(Registration.form_id == form_id)
     )
     total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
@@ -330,10 +419,18 @@ async def list_form_registrations(
             "student_id": u.id,
             "student_name": u.full_name,
             "student_email": u.email,
+            "roll_number": prof.roll_number if prof else None,
+            "course": prof.course if prof else None,
+            "branch": prof.branch if prof else None,
+            "cgpa": prof.cgpa if prof else None,
+            "status": reg.status.value if reg.status else ApplicationStatus.APPLIED.value,
+            "review_note": reg.review_note,
+            "interview_at": reg.interview_at,
+            "interview_details": reg.interview_details,
             "responses_json": reg.responses_json,
             "created_at": reg.created_at,
         }
-        for reg, u in result.all()
+        for reg, u, prof in result.all()
     ]
     return PaginatedResponse(items=items, total=total or 0, page=page, page_size=page_size)
 
@@ -363,7 +460,7 @@ async def export_form_registrations(form_id: int, db: AsyncSession = Depends(get
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(
-        ["Name", "Email", "Roll no.", "Course", "Branch", "Batch", "Passing year", "Phone"]
+        ["Name", "Email", "Roll no.", "Course", "Branch", "Batch", "Passing year", "Phone", "Status", "Interview at", "Review note"]
         + [f["label"] for f in fields]
         + ["Registered at"]
     )
@@ -378,6 +475,9 @@ async def export_form_registrations(form_id: int, db: AsyncSession = Depends(get
             profile.batch if profile else None,
             profile.graduation_year if profile else None,
             profile.phone if profile else None,
+            reg.status.value if reg.status else ApplicationStatus.APPLIED.value,
+            reg.interview_at.strftime("%Y-%m-%d %H:%M") if reg.interview_at else None,
+            reg.review_note,
         )
         writer.writerow(
             [_csv_safe(v) for v in base]
@@ -392,3 +492,79 @@ async def export_form_registrations(form_id: int, db: AsyncSession = Depends(get
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}.csv"'},
     )
+
+
+class ApplicationStatusIn(BaseModel):
+    status: ApplicationStatus
+    review_note: str | None = None
+    interview_at: datetime | None = None
+    interview_details: str | None = None
+
+
+@registrations_router.get("/my-applications")
+async def my_applications(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    rows = (
+        await db.execute(
+            select(Registration, RegistrationForm, Company, CompanyRole)
+            .join(RegistrationForm, RegistrationForm.id == Registration.form_id)
+            .outerjoin(Company, Company.id == RegistrationForm.company_id)
+            .outerjoin(CompanyRole, CompanyRole.id == RegistrationForm.role_id)
+            .where(Registration.student_id == user.id)
+            .order_by(Registration.created_at.desc())
+        )
+    ).all()
+    return {
+        "items": [
+            {
+                "id": reg.id,
+                "form_id": form.id,
+                "form_title": form.title,
+                "company_id": company.id if company else None,
+                "company_name": company.name if company else None,
+                "role_title": role.title if role else None,
+                "registration_deadline": form.registration_deadline,
+                "status": reg.status.value if reg.status else ApplicationStatus.APPLIED.value,
+                "review_note": reg.review_note,
+                "interview_at": reg.interview_at,
+                "interview_details": reg.interview_details,
+                "created_at": reg.created_at,
+            }
+            for reg, form, company, role in rows
+        ]
+    }
+
+
+@registrations_router.put("/{registration_id}/status")
+async def update_application_status(
+    registration_id: int,
+    body: ApplicationStatusIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = RequirePcell,
+):
+    reg = await db.get(Registration, registration_id)
+    if not reg:
+        raise HTTPException(status_code=404, detail="Application not found")
+    form = await db.get(RegistrationForm, reg.form_id)
+    reg.status = body.status
+    reg.review_note = body.review_note
+    reg.interview_at = body.interview_at
+    reg.interview_details = body.interview_details
+
+    drive_name = form.title if form else "placement drive"
+    msg = f"Your application for {drive_name} is now {body.status.value.replace('_', ' ')}."
+    if body.interview_at:
+        msg += f" Interview: {body.interview_at.strftime('%d %b %Y, %I:%M %p')}."
+    if body.interview_details:
+        msg += f" Details: {body.interview_details}."
+    if body.review_note:
+        msg += f" Note: {body.review_note}"
+    db.add(
+        Notification(
+            user_id=reg.student_id,
+            title=f"Application Update: {drive_name}",
+            message=msg,
+            notification_type="INFO",
+        )
+    )
+    await write_audit(db, user, "UPDATE_APPLICATION_STATUS", "registration", reg.id, body.status.value)
+    return {"message": "Application status updated", "status": reg.status.value}

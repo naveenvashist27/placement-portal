@@ -1,5 +1,8 @@
+import base64
+import binascii
 import hashlib
 import logging
+import re
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -18,7 +21,8 @@ from app.core.security import (
 )
 from app.dependencies.auth import get_current_user
 from app.models.enums import UserRole, UserStatus
-from app.models.user import ApprovalRequest, PasswordResetToken, StudentProfile, User
+from app.models.user import ApprovalRequest, PasswordResetToken, PcellProfile, StudentProfile, User
+from app.utils.storage import StorageService
 from app.schemas.auth import (
     ChangePasswordRequest,
     ForgotPasswordRequest,
@@ -50,20 +54,80 @@ async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
     return TokenResponse(access_token=token, role=user.role, full_name=user.full_name)
 
 
+_PHOTO_RE = re.compile(r"^data:image/(png|jpeg|jpg|webp);base64,(.+)$", re.DOTALL)
+
+
+async def _save_profile_photo(data_url: str | None) -> str | None:
+    if not data_url:
+        return None
+    match = _PHOTO_RE.match(data_url.strip())
+    if not match:
+        raise HTTPException(status_code=400, detail="Profile photo must be a PNG, JPEG, or WebP image")
+    fmt, b64 = match.groups()
+    try:
+        raw = base64.b64decode(b64, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="Invalid profile photo encoding") from exc
+    if len(raw) > 2 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Profile photo must be 2 MB or smaller")
+    ext = "jpg" if fmt == "jpeg" else fmt
+    mime = "image/jpeg" if fmt in ("jpeg", "jpg") else f"image/{fmt}"
+    return await StorageService().upload("pcell_photos", f"avatar.{ext}", raw, mime)
+
+
 @router.post("/google", response_model=GoogleLoginResponse)
 async def google_login(body: GoogleLoginRequest, db: AsyncSession = Depends(get_db)):
-    """Sign in with Google. A first-time student creates a PENDING account and an approval request for PCELL/TPO."""
+    """Sign in with Google as a Student or PCELL Member. New accounts start PENDING until approved."""
     claims = await verify_google_credential(body.credential)
     email = claims["email"].lower()
     sub = claims["sub"]
     name = claims.get("name") or email.split("@")[0]
+    requested_role = UserRole(body.requested_role)
 
     result = await db.execute(select(User).where(User.email == email))
     user = result.scalar_one_or_none()
 
     if user is None:
+        if requested_role == UserRole.PCELL_MEMBER:
+            if body.pcell_details is None:
+                return GoogleLoginResponse(
+                    status="DETAILS_REQUIRED", email=email, full_name=name, role=UserRole.PCELL_MEMBER
+                )
+            d = body.pcell_details
+            photo_path = await _save_profile_photo(d.profile_photo_data)
+            user = User(
+                email=email,
+                full_name=d.full_name,
+                hashed_password=None,
+                google_sub=sub,
+                avatar_url=claims.get("picture"),
+                profile_image_path=photo_path,
+                role=UserRole.PCELL_MEMBER,
+                status=UserStatus.PENDING,
+            )
+            db.add(user)
+            await db.flush()
+            db.add(
+                PcellProfile(
+                    user_id=user.id,
+                    enrollment_number=d.enrollment_number,
+                    course=d.course,
+                    branch=d.branch,
+                    year_semester=d.year_semester,
+                    phone=d.phone,
+                )
+            )
+            db.add(ApprovalRequest(user_id=user.id, requested_role=UserRole.PCELL_MEMBER, status=UserStatus.PENDING))
+            return GoogleLoginResponse(
+                status="PENDING",
+                email=email,
+                full_name=user.full_name,
+                role=UserRole.PCELL_MEMBER,
+                message="PCELL access request sent. You can sign in once the TPO approves it.",
+            )
+
         if body.details is None:
-            return GoogleLoginResponse(status="DETAILS_REQUIRED", email=email, full_name=name)
+            return GoogleLoginResponse(status="DETAILS_REQUIRED", email=email, full_name=name, role=UserRole.STUDENT)
         user = User(
             email=email,
             full_name=name,
@@ -83,17 +147,37 @@ async def google_login(body: GoogleLoginRequest, db: AsyncSession = Depends(get_
         )
         db.add(ApprovalRequest(user_id=user.id, requested_role=UserRole.STUDENT, status=UserStatus.PENDING))
         return GoogleLoginResponse(
-            status="PENDING", email=email, full_name=name, message="Request sent. You can sign in once PCELL approves it."
+            status="PENDING",
+            email=email,
+            full_name=name,
+            role=UserRole.STUDENT,
+            message="Request sent. You can sign in once PCELL approves it.",
         )
 
     if user.google_sub and user.google_sub != sub:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This email is linked to a different Google account")
+    if user.role != requested_role:
+        role_label = "TPO" if user.role == UserRole.TPO else user.role.value.replace("_", " ").title()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"This email is registered as {role_label}. Please use the matching sign-in option.",
+        )
     if user.status == UserStatus.PENDING:
+        msg = (
+            "Your PCELL request is still waiting for TPO approval."
+            if user.role == UserRole.PCELL_MEMBER
+            else "Your request is still waiting for approval."
+        )
         return GoogleLoginResponse(
-            status="PENDING", email=email, full_name=user.full_name, message="Your request is still waiting for approval."
+            status="PENDING", email=email, full_name=user.full_name, role=user.role, message=msg
         )
     if user.status == UserStatus.REJECTED:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your request was rejected. Contact the placement cell.")
+        detail = (
+            "Your PCELL access request was rejected. Contact the TPO."
+            if user.role == UserRole.PCELL_MEMBER
+            else "Your request was rejected. Contact the placement cell."
+        )
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
     if user.status != UserStatus.ACTIVE:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is not active")
 

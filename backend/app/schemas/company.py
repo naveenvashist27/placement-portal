@@ -7,6 +7,7 @@ class CompanyCreate(BaseModel):
     website: str | None = None
     description: str | None = None
     hiring_info: str | None = None
+    hr_contact: str | None = None
 
 
 class CompanyUpdate(CompanyCreate):
@@ -20,6 +21,7 @@ class CompanyOut(BaseModel):
     website: str | None
     description: str | None
     hiring_info: str | None
+    hr_contact: str | None = None
     logo_path: str | None
     is_active: bool
 

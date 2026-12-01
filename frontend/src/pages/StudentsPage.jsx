@@ -19,7 +19,10 @@ export default function StudentsPage() {
 
   return (
     <div className="space-y-4">
-      <h2 className="text-2xl font-semibold">Students</h2>
+      <div>
+        <h2 className="text-2xl font-semibold text-slate-900">Students</h2>
+        <p className="text-sm text-slate-500">Search approved students and inspect their uploaded resumes.</p>
+      </div>
       <input
         value={q}
         onChange={(e) => {
@@ -43,7 +46,7 @@ export default function StudentsPage() {
           </thead>
           <tbody>
             {data.items.map((s) => (
-              <tr key={s.id} className="border-t">
+              <tr key={s.id} className="border-t hover:bg-slate-50/80 transition-colors">
                 <td className="p-3">{s.full_name}</td>
                 <td className="p-3">{s.email}</td>
                 <td className="p-3">{s.roll_number || '—'}</td>
