@@ -1,4 +1,4 @@
-"""Test setup. Runs against a separate `placement_portal_test` database, never the dev one.
+﻿"""Test setup. Runs against a separate `placement_portal_test` database, never the dev one.
 
 Run from backend/:  python -m pytest
 """
@@ -9,6 +9,7 @@ TEST_DB = "placement_portal_test"
 os.environ["DATABASE_URL"] = f"postgresql+asyncpg://postgres:postgres@localhost:5432/{TEST_DB}"
 os.environ["DATABASE_URL_SYNC"] = f"postgresql://postgres:postgres@localhost:5432/{TEST_DB}"
 os.environ["GEOFENCE_ENABLED"] = "false"  # individual tests turn it on when they need it
+os.environ["CAMPUS_RADIUS_M"] = "500"  # geofence tests assume this radius, whatever the real one is
 os.environ["USE_LOCAL_STORAGE"] = "true"
 os.environ["RATE_LIMIT_ENABLED"] = "false"  # test_rate_limit.py turns it on when it needs it
 

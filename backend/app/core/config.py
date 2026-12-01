@@ -1,4 +1,4 @@
-from functools import lru_cache
+﻿from functools import lru_cache
 from typing import List
 from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     geofence_enabled: bool = True
     campus_latitude: float = 22.6884251
     campus_longitude: float = 75.876705
-    campus_radius_m: int = 1500
+    campus_radius_m: int = 1000
     campus_pass_minutes: int = 15
 
     # Rate limiting on auth endpoints. Set TRUST_PROXY_HEADERS=true only when behind a proxy that sets X-Forwarded-For.
