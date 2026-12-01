@@ -33,6 +33,7 @@ const pcellNav = [
   ['Events', '/admin/events'],
   ['Placements', '/admin/placements'],
   ['Analytics', '/admin/analytics'],
+  ['Profile', '/profile'],
 ]
 
 const tpoNav = [
