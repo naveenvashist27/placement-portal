@@ -168,7 +168,7 @@ export default function ProfilePage() {
             required
           />
         </div>
-        <button type="submit" className="rounded-lg bg-slate-800 text-white px-4 py-2 text-sm">
+        <button type="submit" className="rounded-lg bg-indigo-600 text-white px-4 py-2 text-sm">
           Update password
         </button>
       </form>

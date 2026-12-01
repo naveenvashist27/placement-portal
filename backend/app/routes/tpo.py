@@ -1,11 +1,12 @@
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr, Field
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.security import get_password_hash
 from app.dependencies.auth import RequireTpo
 from app.models.audit import AuditLog
 from app.models.enums import UserRole, UserStatus
@@ -32,6 +33,31 @@ class PcellMemberOut(BaseModel):
     created_at: datetime | None = None
 
     model_config = {"from_attributes": True}
+
+
+class PcellMemberCreate(BaseModel):
+    full_name: str = Field(min_length=1, max_length=255)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+
+
+@router.post("/pcell-members", response_model=PcellMemberOut, status_code=201)
+async def create_pcell_member(body: PcellMemberCreate, db: AsyncSession = Depends(get_db), actor: User = RequireTpo):
+    """The TPO creates a PCELL account directly. It is active at once; the member signs in with email + password."""
+    email = body.email.lower()
+    if (await db.execute(select(User).where(User.email == email))).scalar_one_or_none():
+        raise HTTPException(status_code=409, detail="An account with this email already exists")
+    user = User(
+        email=email,
+        full_name=body.full_name.strip(),
+        hashed_password=get_password_hash(body.password),
+        role=UserRole.PCELL_MEMBER,
+        status=UserStatus.ACTIVE,
+    )
+    db.add(user)
+    await db.flush()
+    await write_audit(db, actor, "CREATE_PCELL_MEMBER", "user", user.id)
+    return user
 
 
 @router.get("/pcell-members", response_model=PaginatedResponse[PcellMemberOut])
