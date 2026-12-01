@@ -2,13 +2,14 @@ import hashlib
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.google import verify_google_credential
+from app.core.rate_limit import check_limit, rate_limit
 from app.core.security import (
     create_access_token,
     create_password_reset_token,
@@ -35,9 +36,15 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
-@router.post("/login", response_model=TokenResponse)
-async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
+@router.post(
+    "/login",
+    response_model=TokenResponse,
+    dependencies=[Depends(rate_limit("login", limit=10, window_s=300))],
+)
+async def login(body: LoginRequest, request: Request, db: AsyncSession = Depends(get_db)):
     """Email + password sign-in. Used by the TPO and PCELL staff; students sign in with Google."""
+    # Also cap attempts per account (across all IPs) so a distributed guesser can't hammer one email.
+    check_limit(f"login-acct:{body.email.lower()}", limit=20, window_s=900)
     result = await db.execute(select(User).where(User.email == body.email.lower()))
     user = result.scalar_one_or_none()
     if not user or not user.hashed_password or not verify_password(body.password, user.hashed_password):
@@ -50,7 +57,11 @@ async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
     return TokenResponse(access_token=token, role=user.role, full_name=user.full_name)
 
 
-@router.post("/google", response_model=GoogleLoginResponse)
+@router.post(
+    "/google",
+    response_model=GoogleLoginResponse,
+    dependencies=[Depends(rate_limit("google", limit=30, window_s=300))],
+)
 async def google_login(body: GoogleLoginRequest, db: AsyncSession = Depends(get_db)):
     """Sign in with Google. A first-time student creates a PENDING account and an approval request for PCELL/TPO."""
     claims = await verify_google_credential(body.credential)
@@ -121,7 +132,7 @@ async def change_password(body: ChangePasswordRequest, user: User = Depends(get_
     return Msg(message="Password updated")
 
 
-@router.post("/forgot-password", response_model=Msg)
+@router.post("/forgot-password", response_model=Msg, dependencies=[Depends(rate_limit("forgot", limit=5, window_s=900))])
 async def forgot_password(body: ForgotPasswordRequest, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(User).where(User.email == body.email.lower()))
     user = result.scalar_one_or_none()
@@ -142,7 +153,7 @@ async def forgot_password(body: ForgotPasswordRequest, db: AsyncSession = Depend
     return Msg(message="If the account exists, password reset instructions were sent.")
 
 
-@router.post("/reset-password", response_model=Msg)
+@router.post("/reset-password", response_model=Msg, dependencies=[Depends(rate_limit("reset", limit=10, window_s=900))])
 async def reset_password(body: ResetPasswordRequest, db: AsyncSession = Depends(get_db)):
     try:
         payload = decode_token(body.token)

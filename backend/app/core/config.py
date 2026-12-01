@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     campus_radius_m: int = 1500
     campus_pass_minutes: int = 15
 
+    # Rate limiting on auth endpoints. Set TRUST_PROXY_HEADERS=true only when behind a proxy that sets X-Forwarded-For.
+    rate_limit_enabled: bool = True
+    trust_proxy_headers: bool = False
+
     @property
     def cors_origin_list(self) -> List[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
