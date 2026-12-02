@@ -13,7 +13,7 @@ from app.models.enums import UserRole
 from app.models.resume import Resume, ResumeSkill
 from app.models.skill import Skill
 from app.models.user import User
-from app.utils.resume_extractor import extract_skills_from_text, extract_text_from_pdf_bytes
+from app.utils.resume_extractor import extract_skills_from_text, validate_and_extract_resume_text
 from app.utils.storage import StorageService
 from app.utils.text_normalize import normalize_skill_name
 
@@ -36,15 +36,19 @@ async def upload_resume(
     if user.role != UserRole.STUDENT:
         raise HTTPException(status_code=403, detail="Students only")
     if file.content_type != "application/pdf":
-        raise HTTPException(status_code=400, detail="PDF only")
+        raise HTTPException(status_code=400, detail="Can't upload resume.")
     settings = get_settings()
     data = await file.read()
     if len(data) > settings.max_upload_size_mb * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="File too large")
+        raise HTTPException(status_code=400, detail="Can't upload resume.")
+
+    try:
+        text = validate_and_extract_resume_text(data)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Can't upload resume.") from exc
 
     storage = StorageService()
     path = await storage.upload("resumes", file.filename or "resume.pdf", data, "application/pdf")
-    text = extract_text_from_pdf_bytes(data)
 
     existing = await db.execute(select(Resume).where(Resume.student_id == user.id))
     resume = existing.scalar_one_or_none()

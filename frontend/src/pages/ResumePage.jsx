@@ -26,7 +26,7 @@ export default function ResumePage() {
       push('Resume uploaded and skills extracted', 'success')
       load()
     } catch (err) {
-      push(err.response?.data?.detail || 'Upload failed', 'error')
+      push(err.response?.data?.detail || "Can't upload resume.", 'error')
     }
   }
 
