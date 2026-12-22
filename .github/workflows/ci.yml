@@ -43,6 +43,13 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: Lint
         run: ruff check .
+      - name: Migrations apply to an empty database and match the models
+        env:
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/postgres
+          DATABASE_URL_SYNC: postgresql://postgres:postgres@localhost:5432/postgres
+        run: |
+          alembic upgrade head
+          alembic check
       - name: Test
         run: python -m pytest -q
 
@@ -62,3 +69,10 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+
+  docker:
+    name: Docker images build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build
