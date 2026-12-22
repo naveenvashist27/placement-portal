@@ -1,7 +1,14 @@
 ﻿from functools import lru_cache
 from pathlib import Path
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_SECRET_KEY = "dev-secret-change-in-production"
+DEFAULT_TPO_PASSWORD = "Tpo@12345"
+# Placeholder values shipped in .env.example; treated the same as the built-in defaults.
+_INSECURE_SECRET_KEYS = {DEFAULT_SECRET_KEY, "change-me-to-a-long-random-string", ""}
+PRODUCTION_ENVIRONMENTS = {"production", "prod"}
 
 
 class Settings(BaseSettings):
@@ -11,13 +18,16 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    # Set ENVIRONMENT=production on the deployed API. Startup then fails if secrets are still the dev defaults.
+    environment: str = "development"
+
     database_url: str = (
         "postgresql+asyncpg://postgres:postgres@localhost:5432/placement_portal"
     )
     database_url_sync: str = (
         "postgresql://postgres:postgres@localhost:5432/placement_portal"
     )
-    secret_key: str = "dev-secret-change-in-production"
+    secret_key: str = DEFAULT_SECRET_KEY
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
     refresh_token_expire_days: int = 7
@@ -39,7 +49,7 @@ class Settings(BaseSettings):
 
     # Credentials used by `python -m scripts.create_tpo`. Change the password before deploying.
     tpo_email: str = "tpo@iips.edu.in"
-    tpo_password: str = "Tpo@12345"
+    tpo_password: str = DEFAULT_TPO_PASSWORD
 
     # Campus-only access. Centre = IIPS DAVV map pin. Set GEOFENCE_ENABLED=false to work from outside campus.
     geofence_enabled: bool = True
@@ -51,6 +61,26 @@ class Settings(BaseSettings):
     # Rate limiting on auth endpoints. Set TRUST_PROXY_HEADERS=true only when behind a proxy that sets X-Forwarded-For.
     rate_limit_enabled: bool = True
     trust_proxy_headers: bool = False
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment.strip().lower() in PRODUCTION_ENVIRONMENTS
+
+    @model_validator(mode="after")
+    def _refuse_default_secrets_in_production(self) -> "Settings":
+        if not self.is_production:
+            return self
+        problems = []
+        if self.secret_key in _INSECURE_SECRET_KEYS:
+            problems.append("SECRET_KEY")
+        if self.tpo_password == DEFAULT_TPO_PASSWORD:
+            problems.append("TPO_PASSWORD")
+        if problems:
+            raise ValueError(
+                f"ENVIRONMENT={self.environment} but {', '.join(problems)} still use the development default. "
+                "Set real values in the environment before starting the API."
+            )
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:
