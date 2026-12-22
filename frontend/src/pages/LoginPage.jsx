@@ -4,8 +4,9 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../components/Toast'
 import GoogleSignInButton from '../components/GoogleSignInButton'
 import api from '../services/api'
-import logo from '../assets/iips-logo.png'
 import campus from '../assets/iips-campus.png'
+
+const logo = '/iips-logo.png' // served from public/, also used as the favicon
 
 const inputCls = 'mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm'
 const emptyDetails = { roll_number: '', course: '', batch: '', phone: '' }

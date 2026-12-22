@@ -3,9 +3,10 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Bell, LogOut, Menu, Moon, Search, Sun, X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import api from '../services/api'
-import logo from '../assets/iips-logo.png'
 import TypewriterText from '../components/TypewriterText'
 import { useTheme } from '../theme'
+
+const logo = '/iips-logo.png' // served from public/, also used as the favicon
 
 const YEAR = new Date().getFullYear()
 
