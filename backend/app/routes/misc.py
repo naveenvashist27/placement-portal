@@ -1,13 +1,13 @@
 from datetime import datetime
 
-from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.dependencies.auth import RequirePcell, RequireStudent, get_current_user
-from app.models.company import Company, CompanyRole, CompanyYear
+from app.models.company import Company
 from app.models.content import Event, InterviewExperience, InterviewQuestion, Notification, RegistrationForm, Topic
 from app.models.enums import UserRole
 from app.models.resume import Resume
@@ -95,8 +95,8 @@ async def global_search(q: str = Query(min_length=1), db: AsyncSession = Depends
 @router.get("/api/dashboard/feed")
 async def dashboard_feed(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     """Priority feed: open registrations by deadline, then events, then recent content."""
-    from app.routes.events_registrations import _effective_form_status
     from app.models.enums import EventStatus, FormStatus
+    from app.routes.events_registrations import _effective_form_status
 
     forms_result = await db.execute(
         select(RegistrationForm).where(RegistrationForm.status.in_([FormStatus.OPEN, FormStatus.CLOSED])).limit(20)

@@ -7,7 +7,6 @@ All seeded records are synthetic demonstration data.
 
 import asyncio
 import json
-import random
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -141,7 +140,6 @@ QUESTIONS_DATA = [
 
 
 async def seed() -> None:
-    rng = random.Random(42)
     now = datetime.now(timezone.utc)
     pw_hash = get_password_hash("Demo@12345")
 

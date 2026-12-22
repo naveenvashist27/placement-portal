@@ -23,7 +23,6 @@ from app.core.security import (
 from app.dependencies.auth import get_current_user
 from app.models.enums import UserRole, UserStatus
 from app.models.user import ApprovalRequest, PasswordResetToken, PcellProfile, StudentProfile, User
-from app.utils.storage import StorageService
 from app.schemas.auth import (
     ChangePasswordRequest,
     ForgotPasswordRequest,
@@ -35,6 +34,7 @@ from app.schemas.auth import (
     UserPublic,
 )
 from app.schemas.common import MessageResponse as Msg
+from app.utils.storage import StorageService
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/auth", tags=["auth"])

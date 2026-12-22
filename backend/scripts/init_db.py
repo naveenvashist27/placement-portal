@@ -4,9 +4,8 @@ import asyncio
 
 from sqlalchemy import text
 
-from app.core.database import Base, engine
 from app import models  # noqa: F401
-
+from app.core.database import Base, engine
 
 NEW_PROFILE_COLUMNS = [
     ("course", "VARCHAR(128)"),

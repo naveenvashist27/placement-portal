@@ -1,5 +1,5 @@
-from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,7 +11,6 @@ from app.models.user import User
 from app.schemas.common import PaginatedResponse
 from app.services.audit_service import write_audit
 from app.services.question_service import create_submission
-from app.utils.text_normalize import normalize_question_text
 
 router = APIRouter(prefix="/api/questions", tags=["questions"])
 submissions_router = APIRouter(prefix="/api/question-submissions", tags=["question-submissions"])

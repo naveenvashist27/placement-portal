@@ -20,7 +20,7 @@ def validate_rules(raw: str | None) -> str | None:
     try:
         rules = json.loads(raw)
     except ValueError:
-        raise ValueError("eligibility_json must be valid JSON")
+        raise ValueError("eligibility_json must be valid JSON") from None
     if not isinstance(rules, dict):
         raise ValueError("eligibility_json must be an object")
     clean: dict = {}

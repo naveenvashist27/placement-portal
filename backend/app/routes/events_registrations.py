@@ -4,9 +4,9 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
-from pydantic import BaseModel, Field, ValidationError, field_validator
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
+from pydantic import BaseModel, ValidationError, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -58,7 +58,7 @@ def _validate_form_fields(raw: str | None) -> str | None:
     try:
         fields = json.loads(raw)
     except ValueError:
-        raise ValueError("form_fields_json must be valid JSON")
+        raise ValueError("form_fields_json must be valid JSON") from None
     if not isinstance(fields, list):
         raise ValueError("form_fields_json must be a list of fields")
     seen = set()
@@ -368,7 +368,7 @@ async def register_form(form_id: int, body: RegisterIn | None = None, db: AsyncS
             corrected = ProfileUpdate(**to_profile).model_dump(exclude_unset=True)
         except ValidationError as e:
             err = e.errors()[0]
-            raise HTTPException(status_code=400, detail=f"Invalid value for {err['loc'][0]}: {err['msg']}")
+            raise HTTPException(status_code=400, detail=f"Invalid value for {err['loc'][0]}: {err['msg']}") from e
     # Judge eligibility on what the student confirmed in this form, falling back to their saved profile.
     reasons = eligibility.check(form.eligibility_json, {**_eligibility_values(profile), **corrected})
     if reasons:

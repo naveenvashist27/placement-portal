@@ -4,10 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
-from app.dependencies.auth import RequirePcell, RequireStudent, get_current_user, require_roles
+from app.dependencies.auth import RequirePcell, RequireStudent
 from app.models.company import Company, CompanyRole, CompanyYear, RoleSkill
-from app.models.enums import UserRole
-from app.models.skill import Skill
 from app.models.user import User
 from app.schemas.common import PaginatedResponse
 from app.schemas.company import CompanyCreate, CompanyOut, CompanyUpdate, CompanyYearCreate, CompanyYearOut, RoleCreate, RoleOut

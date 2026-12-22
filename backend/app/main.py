@@ -2,16 +2,16 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.core.database import engine
 from app.core.geofence import PASS_HEADER, pass_is_valid
 from app.exceptions.handlers import register_exception_handlers
 from app.routes.analytics import router as analytics_router
-from app.routes.campus import router as campus_router
 from app.routes.auth import router as auth_router
+from app.routes.campus import router as campus_router
 from app.routes.companies import roles_router, router as companies_router, years_router
 from app.routes.events_registrations import events_router, forms_router, registrations_router
 from app.routes.experiences import router as experiences_router

@@ -1,7 +1,7 @@
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -162,15 +162,15 @@ async def audit_logs(
     result = await db.execute(stmt.order_by(AuditLog.created_at.desc()).offset((page - 1) * page_size).limit(page_size))
     logs = [
         {
-            "id": l.id,
-            "actor_id": l.actor_id,
-            "actor_role": l.actor_role.value,
-            "action": l.action,
-            "entity_type": l.entity_type,
-            "entity_id": l.entity_id,
-            "details": l.details,
-            "created_at": l.created_at,
+            "id": log.id,
+            "actor_id": log.actor_id,
+            "actor_role": log.actor_role.value,
+            "action": log.action,
+            "entity_type": log.entity_type,
+            "entity_id": log.entity_id,
+            "details": log.details,
+            "created_at": log.created_at,
         }
-        for l in result.scalars().all()
+        for log in result.scalars().all()
     ]
     return PaginatedResponse(items=logs, total=total or 0, page=page, page_size=page_size)
