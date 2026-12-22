@@ -1,16 +1,46 @@
-# React + Vite
+# Placement Portal: frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React 19 single-page app for the IIPS Placement Intelligence Portal, built with Vite, Tailwind CSS 4,
+React Router, Axios and Recharts. See the [root README](../README.md) for the full project.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm ci
+npm run dev        # http://localhost:5173
+```
 
-## React Compiler
+Create `frontend/.env` first:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```
+VITE_API_BASE_URL=http://localhost:8000
+VITE_GOOGLE_CLIENT_ID=<your Google OAuth web client ID>
+```
 
-## Expanding the Oxlint configuration
+## Scripts
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+| Command | What it does |
+|---------|--------------|
+| `npm run dev` | Vite dev server with hot reload |
+| `npm run lint` | oxlint (also run in CI) |
+| `npm run build` | Production build into `dist/` (also run in CI) |
+| `npm run preview` | Serve the production build locally |
+
+## Layout
+
+```
+src/
+├── pages/        # one component per route (student, PCELL and TPO screens)
+├── components/   # shared UI: campus gate, Google button, toasts, stats cards
+├── layouts/      # authenticated shell with sidebar navigation
+├── context/      # AuthContext (JWT + role)
+├── routes/       # ProtectedRoute (role-based route guard)
+└── services/     # Axios client and campus-pass helper
+```
+
+## Deployment
+
+- **Vercel:** project root `frontend`, build `npm run build`, output `dist`. `vercel.json` rewrites every
+  path to `index.html` for client-side routing.
+- **Docker:** `Dockerfile` builds the app and serves it with unprivileged nginx on port 8080. Pass
+  `VITE_API_BASE_URL` and `VITE_GOOGLE_CLIENT_ID` as build args, since Vite inlines them at build time.
