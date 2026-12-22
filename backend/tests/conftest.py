@@ -1,13 +1,15 @@
 ﻿"""Test setup. Runs against a separate `placement_portal_test` database, never the dev one.
 
 Run from backend/:  python -m pytest
+Point at another server with TEST_POSTGRES_URL (default postgresql://postgres:postgres@localhost:5432).
 """
 
 import os
 
 TEST_DB = "placement_portal_test"
-os.environ["DATABASE_URL"] = f"postgresql+asyncpg://postgres:postgres@localhost:5432/{TEST_DB}"
-os.environ["DATABASE_URL_SYNC"] = f"postgresql://postgres:postgres@localhost:5432/{TEST_DB}"
+PG_SERVER = os.environ.get("TEST_POSTGRES_URL", "postgresql://postgres:postgres@localhost:5432").rstrip("/")
+os.environ["DATABASE_URL"] = f"{PG_SERVER.replace('postgresql://', 'postgresql+asyncpg://', 1)}/{TEST_DB}"
+os.environ["DATABASE_URL_SYNC"] = f"{PG_SERVER}/{TEST_DB}"
 os.environ["GEOFENCE_ENABLED"] = "false"  # individual tests turn it on when they need it
 os.environ["CAMPUS_RADIUS_M"] = "500"  # geofence tests assume this radius, whatever the real one is
 os.environ["USE_LOCAL_STORAGE"] = "true"
@@ -30,7 +32,7 @@ PASSWORD = "Test@12345"
 
 
 def _ensure_database() -> None:
-    conn = psycopg2.connect("postgresql://postgres:postgres@localhost:5432/postgres")
+    conn = psycopg2.connect(f"{PG_SERVER}/postgres")
     conn.autocommit = True
     with conn.cursor() as cur:
         cur.execute("SELECT 1 FROM pg_database WHERE datname = %s", (TEST_DB,))
