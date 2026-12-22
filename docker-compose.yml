@@ -1,3 +1,6 @@
+# Full local stack: `docker compose up --build`
+#   web -> http://localhost:5173   api -> http://localhost:8000/docs   db -> localhost:5432
+# Only the database: `docker compose up -d db` (then run the API and Vite dev server yourself).
 services:
   db:
     image: postgres:16-alpine
@@ -9,6 +12,43 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d placement_portal"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/placement_portal
+      DATABASE_URL_SYNC: postgresql://postgres:postgres@db:5432/placement_portal
+      CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      USE_LOCAL_STORAGE: "true"
+      LOCAL_STORAGE_PATH: /app/uploads
+      GEOFENCE_ENABLED: ${GEOFENCE_ENABLED:-false}
+    ports:
+      - "8000:8000"
+    volumes:
+      - uploads:/app/uploads
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: http://localhost:8000
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+    depends_on:
+      - api
+    ports:
+      - "5173:8080"
 
 volumes:
   pgdata:
+  uploads:
