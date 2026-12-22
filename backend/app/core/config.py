@@ -16,6 +16,7 @@ class Settings(BaseSettings):
         env_file=Path(__file__).resolve().parents[3] / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,  # never echo secrets from the environment in startup errors
     )
 
     # Set ENVIRONMENT=production on the deployed API. Startup then fails if secrets are still the dev defaults.

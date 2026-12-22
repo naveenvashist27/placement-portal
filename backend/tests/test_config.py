@@ -33,3 +33,10 @@ def test_production_refuses_default_tpo_password():
 
 def test_production_starts_with_real_secrets():
     assert make(environment="production", **STRONG).is_production
+
+
+def test_startup_error_does_not_echo_secrets():
+    secret = "a-real-random-secret-value-for-prod"
+    with pytest.raises(ValidationError) as exc:
+        make(environment="production", secret_key=secret, tpo_password=DEFAULT_TPO_PASSWORD)
+    assert secret not in str(exc.value)
