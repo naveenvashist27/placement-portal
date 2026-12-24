@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     local_storage_path: str = "./uploads"
 
     max_upload_size_mb: int = 5
-    seed_demo_data: bool = True
+    seed_demo_data: bool = False
 
     # Google OAuth client ID (Google Cloud Console > Credentials > OAuth client ID, type "Web application").
     google_client_id: str | None = None
@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     # Credentials used by `python -m scripts.create_tpo`. Change the password before deploying.
     tpo_email: str = "tpo@iips.edu.in"
     tpo_password: str = DEFAULT_TPO_PASSWORD
+
+    # AI Placement Assistant. With no API key the assistant still answers from the database using rule-based
+    # intent matching; with a key it uses Claude tool calling over the same read-only, permission-scoped tools.
+    anthropic_api_key: str | None = None
+    ai_model: str = "claude-haiku-5-5"
+    ai_max_tool_rounds: int = 5
 
     # Campus-only access. Centre = IIPS DAVV map pin. Set GEOFENCE_ENABLED=false to work from outside campus.
     geofence_enabled: bool = True

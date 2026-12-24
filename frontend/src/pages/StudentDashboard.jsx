@@ -24,7 +24,7 @@ export default function StudentDashboard() {
   const [offers, setOffers] = useState([])
 
   useEffect(() => {
-    api.get('/api/dashboard/feed').then((r) => setFeed(r.data))
+    api.get('/api/dashboard/feed').then((r) => setFeed(r.data)).catch(() => setFeed({ error: true }))
     api.get('/api/registrations/my-applications').then((r) => setApps(r.data.items || [])).catch(() => {})
     api.get('/api/placements/me').then((r) => setOffers(r.data.items || [])).catch(() => {})
   }, [])

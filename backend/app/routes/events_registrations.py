@@ -20,6 +20,7 @@ from app.routes.profile import STUDENT_FIELDS, ProfileUpdate
 from app.schemas.common import PaginatedResponse
 from app.services import eligibility
 from app.services.audit_service import write_audit
+from app.schemas.validators import http_url_or_none
 
 events_router = APIRouter(prefix="/api/events", tags=["events"])
 forms_router = APIRouter(prefix="/api/registrations/forms", tags=["registrations"])
@@ -88,6 +89,8 @@ class FormIn(BaseModel):
     eligibility_json: str | None = None
     external_link: str | None = None
     status: FormStatus = FormStatus.DRAFT
+
+    _link = field_validator("external_link")(classmethod(lambda cls, v: http_url_or_none(v)))
 
     @field_validator("form_fields_json")
     @classmethod
@@ -339,6 +342,9 @@ async def register_form(form_id: int, body: RegisterIn | None = None, db: AsyncS
     status = _effective_form_status(form)
     if status != FormStatus.OPEN:
         raise HTTPException(status_code=400, detail="Registration is closed")
+    start = form.registration_start
+    if start is not None and datetime.now(timezone.utc) < (start if start.tzinfo else start.replace(tzinfo=timezone.utc)):
+        raise HTTPException(status_code=400, detail="Registration has not started yet")
     existing = await db.execute(
         select(Registration).where(Registration.form_id == form_id, Registration.student_id == user.id)
     )

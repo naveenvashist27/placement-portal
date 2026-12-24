@@ -1,4 +1,6 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.schemas.validators import http_url_or_none
 
 
 class CompanyCreate(BaseModel):
@@ -8,6 +10,8 @@ class CompanyCreate(BaseModel):
     description: str | None = None
     hiring_info: str | None = None
     hr_contact: str | None = None
+
+    _website = field_validator("website")(classmethod(lambda cls, v: http_url_or_none(v)))
 
 
 class CompanyUpdate(CompanyCreate):

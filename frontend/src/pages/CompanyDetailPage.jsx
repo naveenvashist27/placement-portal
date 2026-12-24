@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import api from '../services/api'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../components/Toast'
+import { safeUrl } from '../safeUrl'
 
 const inputCls = 'rounded-lg border border-slate-300 px-3 py-2 text-sm'
 const errMsg = (err, fallback) => err.response?.data?.detail?.[0]?.msg || err.response?.data?.detail || fallback
@@ -124,8 +125,8 @@ export default function CompanyDetailPage() {
             </div>
             <p className="mt-3 text-slate-700">{company.description}</p>
             <div className="mt-3 flex flex-wrap gap-4 text-sm">
-              {company.website && (
-                <a href={company.website} className="text-indigo-600 hover:underline" target="_blank" rel="noreferrer">
+              {safeUrl(company.website) && (
+                <a href={safeUrl(company.website)} className="text-indigo-600 hover:underline" target="_blank" rel="noreferrer">
                   Website ↗
                 </a>
               )}

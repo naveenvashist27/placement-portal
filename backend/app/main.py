@@ -10,6 +10,7 @@ from app.core.database import engine
 from app.core.geofence import PASS_HEADER, pass_is_valid
 from app.exceptions.handlers import register_exception_handlers
 from app.routes.analytics import router as analytics_router
+from app.routes.assistant import router as assistant_router
 from app.routes.auth import router as auth_router
 from app.routes.campus import router as campus_router
 from app.routes.companies import roles_router, router as companies_router, years_router
@@ -83,6 +84,7 @@ app.include_router(tpo_router)
 app.include_router(student_requests_router)
 app.include_router(profile_router)
 app.include_router(misc_router)
+app.include_router(assistant_router)
 
 
 @app.get("/health")

@@ -4,6 +4,7 @@ import api from '../services/api'
 import { useToast } from '../components/Toast'
 import FieldInput from '../components/FieldInput'
 import { toInputValue } from '../profileFields'
+import { safeUrl } from '../safeUrl'
 
 const parseFields = (json) => {
   try {
@@ -73,8 +74,8 @@ function RegistrationCard({ form, profile, registered, onRegistered }) {
               <span className="font-medium">Eligibility:</span> {form.eligibility_summary.join(' · ')}
             </p>
           )}
-          {form.external_link && (
-            <a href={form.external_link} target="_blank" rel="noreferrer" className="text-sm text-indigo-600 hover:underline">
+          {safeUrl(form.external_link) && (
+            <a href={safeUrl(form.external_link)} target="_blank" rel="noreferrer" className="text-sm text-indigo-600 hover:underline">
               Open external link
             </a>
           )}

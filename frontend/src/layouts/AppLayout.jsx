@@ -4,6 +4,7 @@ import { Bell, LogOut, Menu, Moon, Search, Sun, X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import api from '../services/api'
 import TypewriterText from '../components/TypewriterText'
+import AssistantWidget from '../components/AssistantWidget'
 import { useTheme } from '../theme'
 
 const logo = '/iips-logo.png' // served from public/, also used as the favicon
@@ -41,7 +42,6 @@ const tpoNav = [
   ['Dashboard', '/tpo'],
   ['PCELL Members', '/tpo/pcell'],
   ['Audit Logs', '/tpo/audit'],
-  ['Analytics', '/admin/analytics'],
   ...pcellNav.slice(1),
 ]
 
@@ -169,6 +169,7 @@ export default function AppLayout() {
             <Outlet />
           </div>
         </main>
+        {user?.role === 'STUDENT' && <AssistantWidget />}
         <footer className="px-4 md:px-6 py-3 text-xs text-slate-500 border-t bg-white">
           © {YEAR} International Institute of Professional Studies, DAVV Indore · तमसो मा ज्योतिर्गमय
         </footer>
