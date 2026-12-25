@@ -16,14 +16,25 @@ a real database in CI.
 
 ## Contents
 
+- [The problem](#the-problem)
 - [Screenshots](#screenshots)
 - [Features](#features)
+- [AI Placement Assistant](#ai-placement-assistant)
 - [Architecture](#architecture)
 - [Technical highlights](#technical-highlights)
 - [Quick start](#quick-start)
 - [Testing](#testing)
 - [Deployment](#deployment)
 - [Limitations](#limitations)
+- [Future improvements](#future-improvements)
+
+## The problem
+
+A placement season involves three groups who need different things from the same records. Students need
+one trustworthy place to see which companies visited before, what they asked, which drives are open and
+whether they are eligible. The Placement Cell needs to run drives, approve students and moderate what
+students submit. The TPO needs to see what staff did. This portal keeps all of that in one database, with
+each role seeing only what it should.
 
 ## Screenshots
 
@@ -62,6 +73,37 @@ _Screenshots are coming soon. They will live in [`docs/screenshots/`](docs/scree
 ### TPO
 - Everything PCELL can do, plus create and manage PCELL member accounts.
 - **Audit log** of staff actions (who did what, to which record, when).
+
+## AI Placement Assistant
+
+Students can ask questions in plain language ("Which drives close this week?", "Am I eligible for this
+role?") from a chat widget. Answers come only from the portal's own data, with clickable sources.
+
+```
+Student chat widget ──POST /api/assistant/chat──▶ assistant (JWT + campus pass + 30 req / 5 min)
+                                                     │
+                       LLM tool calling (when an API key is set) or a rule-based intent router
+                                                     │
+              read-only tools scoped to the student ─┴─▶ PostgreSQL (existing tables)
+   search_companies · open_applications · upcoming_deadlines · my_applications · check_eligibility
+   my_profile · placement_stats · recent_announcements · search_knowledge (retrieval)
+```
+
+- **Grounded answers (RAG).** `search_knowledge` retrieves passages from company profiles, role eligibility,
+  published notices and approved interview experiences, ranked by term overlap plus fuzzy matching. The model
+  is told to answer only from tool results and to say there is no record otherwise. Every answer returns its
+  `sources`.
+- **Works without an LLM.** With no API key, or if the LLM call fails, a rule-based intent router calls the
+  same tools and returns a templated answer.
+- **Privacy by construction.** Tools filter on the signed-in student, statistics are aggregates only,
+  interview experiences are searched without author fields, and tool arguments are whitelisted and
+  length-capped, so the model cannot request another user's data.
+- **Tested:** 7 unit tests cover intent routing, retrieval ranking, unknown-tool rejection and argument
+  stripping (`backend/tests/test_assistant_unit.py`). Design notes are in
+  [`docs/AI_ASSISTANT_AND_AUDIT.md`](docs/AI_ASSISTANT_AND_AUDIT.md).
+
+Code: [`backend/app/ai/`](backend/app/ai/) and
+[`frontend/src/components/AssistantWidget.jsx`](frontend/src/components/AssistantWidget.jsx).
 
 ## Architecture
 
@@ -324,6 +366,17 @@ once. It detects the legacy schema and stamps it, so it does not try to recreate
 - **No frontend tests yet.** The frontend is checked only by lint and build in CI.
 - **Large JS bundle.** The SPA ships as one chunk of about 800 kB. Route-level code splitting is a planned
   improvement.
+
+## Future improvements
+
+- **Vector retrieval** with pgvector behind the same `search_knowledge` interface, once the content grows
+  past what lexical search handles well.
+- **Shared rate-limit store** (Redis) so limits hold across several instances.
+- **Email delivery** for password reset links.
+- **Deadline reminders** from a scheduled job, with deduplicated notifications.
+- **Richer drive data:** package, job type, location and schedule fields (an Alembic migration).
+- **Student insights page** with charts for trending roles and frequent recruiters.
+- **Frontend tests** and route-level code splitting to shrink the 800 kB bundle.
 
 ## API docs
 
